@@ -252,6 +252,7 @@ class ChordViewModel : ViewModel() {
           firstRoot = state.progressionStartRoot,
           firstQuality = state.progressionStartQuality,
           style = state.progressionStyle,
+          previousChords = state.progressionChords,
         ),
         activeProgressionIndex = null,
       )

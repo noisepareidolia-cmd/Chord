@@ -95,4 +95,28 @@ class ExampleUnitTest {
       }
     }
   }
+
+  @Test
+  fun progressionGeneratorCoversAllQualitiesAndManyVariations() {
+    val seenQualities = mutableSetOf<ChordQuality>()
+    val seenSequences = mutableSetOf<String>()
+    var previous = emptyList<com.example.chord.ProgressionChord>()
+
+    repeat(60) { i ->
+      val style = ProgressionStyle.entries[i % ProgressionStyle.entries.size]
+      val chords = ProgressionEngine.generate8Chords(
+        firstRoot = NoteName.C,
+        firstQuality = ChordQuality.MAJOR,
+        style = style,
+        previousChords = previous,
+      )
+      assertEquals(8, chords.size)
+      chords.forEach { seenQualities += it.quality }
+      seenSequences += chords.joinToString("-") { it.symbol }
+      previous = chords
+    }
+
+    assertEquals(ChordQuality.entries.toSet(), seenQualities)
+    assertTrue("Expected >= 45 distinct progressions out of 60, got ${seenSequences.size}", seenSequences.size >= 45)
+  }
 }

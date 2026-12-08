@@ -271,26 +271,26 @@ fun ProgressionSpoilerSection(
               .padding(vertical = 2.dp),
           )
 
-          // Style selector (Блюз, Рок, Джаз, Панк-рок)
+          // Style selector (Блюз, Рок, Джаз, Панк-рок, Усі види)
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
               text = if (isUk) "Стиль прогресії:" else "Progression style:",
               style = MaterialTheme.typography.labelLarge,
               color = InkBlack,
             )
-            val styles = ProgressionStyle.entries
-            Row(
-              modifier = Modifier.fillMaxWidth(),
+            LazyRow(
               horizontalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("progression_styles_row"),
             ) {
-              styles.forEachIndexed { idx, style ->
+              items(ProgressionStyle.entries, key = { it.id }) { style ->
                 SketchChip(
                   label = if (isUk) style.nameUk else style.nameEn,
                   selected = style == state.progressionStyle,
                   onClick = { onSelectStyle(style) },
-                  modifier = Modifier.weight(1f),
                   minHeight = 42.dp,
-                  seed = 300 + idx,
+                  seed = 300 + style.ordinal,
                   testTag = "prog_style_${style.id}",
                 )
               }
@@ -490,15 +490,21 @@ private fun ProgressionChordTile(
           overflow = TextOverflow.Ellipsis,
         )
       }
+      val symbolSize = when {
+        chord.symbol.length >= 8 -> 15.sp
+        chord.symbol.length >= 6 -> 18.sp
+        else -> 22.sp
+      }
       Text(
         text = chord.symbol,
         style = MaterialTheme.typography.titleLarge.copy(
           fontFamily = CaveatFontFamily,
-          fontSize = 22.sp,
+          fontSize = symbolSize,
           lineHeight = 24.sp,
         ),
         color = fg,
         maxLines = 1,
+        softWrap = false,
         overflow = TextOverflow.Ellipsis,
       )
       if (voicing != null) {
