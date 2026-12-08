@@ -119,4 +119,60 @@ class ExampleUnitTest {
     assertEquals(ChordQuality.entries.toSet(), seenQualities)
     assertTrue("Expected >= 45 distinct progressions out of 60, got ${seenSequences.size}", seenSequences.size >= 45)
   }
+
+  @Test
+  fun regenerateUnlockedChordsKeepsLockedChordsAndChangesUnlocked() {
+    val initial = ProgressionEngine.generate8Chords(
+      firstRoot = NoteName.C,
+      firstQuality = ChordQuality.MAJOR,
+      style = ProgressionStyle.ALL_TYPES,
+    )
+    val locked = setOf(1, 4, 7)
+    val updated = ProgressionEngine.regenerateUnlockedChords(
+      currentChords = initial,
+      lockedIndices = locked,
+      firstRoot = NoteName.C,
+      firstQuality = ChordQuality.MAJOR,
+      style = ProgressionStyle.ALL_TYPES,
+    )
+
+    assertEquals(8, updated.size)
+    for (idx in locked) {
+      assertEquals(initial[idx].root, updated[idx].root)
+      assertEquals(initial[idx].quality, updated[idx].quality)
+      assertEquals(idx + 1, updated[idx].step)
+    }
+    val unlockedChanged = (0..7).any { idx ->
+      idx !in locked && (updated[idx].root != initial[idx].root || updated[idx].quality != initial[idx].quality)
+    }
+    assertTrue("Expected at least one unlocked chord to change", unlockedChanged)
+  }
+
+  @Test
+  fun replaceSingleChordChangesOnlyTargetSlot() {
+    val initial = ProgressionEngine.generate8Chords(
+      firstRoot = NoteName.A,
+      firstQuality = ChordQuality.MINOR,
+      style = ProgressionStyle.ROCK,
+    )
+    val targetIdx = 3
+    val updated = ProgressionEngine.replaceSingleChord(
+      currentChords = initial,
+      targetIndex = targetIdx,
+      firstRoot = NoteName.A,
+      style = ProgressionStyle.ROCK,
+    )
+
+    assertEquals(8, updated.size)
+    for (i in 0..7) {
+      if (i == targetIdx) {
+        assertTrue(
+          "Expected target chord at $targetIdx to change",
+          updated[i].root != initial[i].root || updated[i].quality != initial[i].quality,
+        )
+      } else {
+        assertEquals(initial[i], updated[i])
+      }
+    }
+  }
 }

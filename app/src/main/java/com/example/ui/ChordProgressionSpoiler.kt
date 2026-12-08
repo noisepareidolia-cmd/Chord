@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,11 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.example.chord.AppLanguage
 import com.example.chord.ChordEngine
 import com.example.chord.ChordQuality
-import com.example.chord.ChordVoicing
 import com.example.chord.NoteName
-import com.example.chord.ProgressionChord
 import com.example.chord.ProgressionStyle
-import com.example.ui.components.MiniChordDiagram
 import com.example.ui.components.SketchActionButton
 import com.example.ui.components.SketchBoxCard
 import com.example.ui.components.SketchChip
@@ -73,6 +68,9 @@ fun ProgressionSpoilerSection(
   onTogglePlayProgression: () -> Unit,
   onAdjustBpm: (Int) -> Unit,
   onSelectProgressionChord: (Int) -> Unit,
+  onToggleProgressionStepLock: (Int) -> Unit,
+  onSwapSingleProgressionChord: (Int) -> Unit,
+  onClearProgressionLocks: () -> Unit,
 ) {
   val isUk = state.language == AppLanguage.UA
   val styleLabel = if (isUk) state.progressionStyle.nameUk else state.progressionStyle.nameEn
@@ -368,8 +366,16 @@ fun ProgressionSpoilerSection(
               },
             )
 
+            val lockedCount = state.lockedProgressionSteps.size
+            val unlockedCount = (state.progressionChords.size - lockedCount).coerceAtLeast(0)
+            val randomizeLabel = when {
+              lockedCount == 0 -> if (isUk) "Нові 8" else "New 8"
+              unlockedCount == 0 -> if (isUk) "Усі 8 🔒" else "All 8 🔒"
+              else -> if (isUk) "Інші $unlockedCount" else "Swap $unlockedCount"
+            }
+
             SketchActionButton(
-              text = if (isUk) "Нові 8" else "New 8",
+              text = randomizeLabel,
               onClick = onGenerateRandom,
               filled = false,
               hatched = true,
@@ -387,7 +393,7 @@ fun ProgressionSpoilerSection(
             )
           }
 
-          // 8-Chord Grid (2 rows of 4 cards) with mini chord diagrams
+          // 8-Chord Grid (2 rows of 4 cards) with mini chord diagrams & lock toggles
           val chords = state.progressionChords
           if (chords.isNotEmpty()) {
             Column(
@@ -408,7 +414,10 @@ fun ProgressionSpoilerSection(
                       chord = chord,
                       voicing = stepVoicing,
                       selected = state.activeProgressionIndex == globalIdx,
+                      locked = globalIdx in state.lockedProgressionSteps,
+                      isUk = isUk,
                       onClick = { onSelectProgressionChord(globalIdx) },
+                      onToggleLock = { onToggleProgressionStepLock(globalIdx) },
                       modifier = Modifier.weight(1f),
                       seed = 320 + globalIdx,
                     )
@@ -416,104 +425,30 @@ fun ProgressionSpoilerSection(
                 }
               }
             }
+
+            val selectedIdx = state.activeProgressionIndex
+            val selectedChord = if (selectedIdx != null) chords.getOrNull(selectedIdx) else null
+            ProgressionCompositionBar(
+              selectedChord = selectedChord,
+              lockedCount = state.lockedProgressionSteps.size,
+              isUk = isUk,
+              onSwapSelected = {
+                if (selectedIdx != null) onSwapSingleProgressionChord(selectedIdx)
+              },
+              onClearLocks = onClearProgressionLocks,
+            )
           }
 
           Text(
             text = if (isUk) {
-              "Натисни будь-який акорд із 8, щоб почути його та відкрити на верхньому грифі."
+              "Натисни замок під акордом, щоб залишити його, а «Інші» замінить решту."
             } else {
-              "Tap any of the 8 chords to hear it and load it on the main neck."
+              "Tap the lock under any chord to keep it, then tap Swap to replace the others."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = PencilMedium,
           )
         }
-      }
-    }
-  }
-}
-
-@Composable
-private fun ProgressionChordTile(
-  chord: ProgressionChord,
-  voicing: ChordVoicing?,
-  selected: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  seed: Int,
-) {
-  val interactionSource = remember { MutableInteractionSource() }
-  val bg = if (selected) InkBlack else PaperSurface
-  val fg = if (selected) PaperCream else InkBlack
-  val subFg = if (selected) PaperCream.copy(alpha = 0.78f) else PencilMedium
-
-  Box(
-    modifier = modifier
-      .testTag("prog_chord_step_${chord.step}")
-      .defaultMinSize(minHeight = 112.dp)
-      .sketchBorder(
-        fillColor = bg,
-        strokeColor = InkBlack,
-        strokeWidth = if (selected) 1.8.dp else 1.3.dp,
-        seed = seed,
-      )
-      .clickable(
-        interactionSource = interactionSource,
-        indication = ripple(color = if (selected) PaperCream else InkBlack),
-        role = Role.Button,
-        onClick = onClick,
-      )
-      .padding(horizontal = 4.dp, vertical = 6.dp),
-  ) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(2.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "${chord.step}",
-          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-          color = subFg,
-        )
-        Text(
-          text = chord.roleTag,
-          style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-          color = subFg,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-      val symbolSize = when {
-        chord.symbol.length >= 8 -> 15.sp
-        chord.symbol.length >= 6 -> 18.sp
-        else -> 22.sp
-      }
-      Text(
-        text = chord.symbol,
-        style = MaterialTheme.typography.titleLarge.copy(
-          fontFamily = CaveatFontFamily,
-          fontSize = symbolSize,
-          lineHeight = 24.sp,
-        ),
-        color = fg,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-      )
-      if (voicing != null) {
-        MiniChordDiagram(
-          voicing = voicing,
-          selected = selected,
-          width = 56.dp,
-          height = 60.dp,
-        )
       }
     }
   }

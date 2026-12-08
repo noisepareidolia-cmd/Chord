@@ -87,6 +87,122 @@ object ProgressionEngine {
     return emptyList()
   }
 
+  fun regenerateUnlockedChords(
+    currentChords: List<ProgressionChord>,
+    lockedIndices: Set<Int>,
+    firstRoot: NoteName,
+    firstQuality: ChordQuality,
+    style: ProgressionStyle,
+  ): List<ProgressionChord> {
+    if (currentChords.size != 8 || lockedIndices.isEmpty()) {
+      return generate8Chords(
+        firstRoot = firstRoot,
+        firstQuality = firstQuality,
+        style = style,
+        previousChords = currentChords,
+      )
+    }
+
+    val anchorRoot = currentChords[0].root
+    val anchorQuality = currentChords[0].quality
+
+    repeat(6) { attempt ->
+      val fresh = generate8Chords(
+        firstRoot = if (0 in lockedIndices) anchorRoot else firstRoot,
+        firstQuality = if (0 in lockedIndices) anchorQuality else firstQuality,
+        style = style,
+      )
+
+      val merged = currentChords.mapIndexed { idx, existing ->
+        if (idx in lockedIndices) {
+          existing
+        } else {
+          var replacement = fresh.getOrNull(idx) ?: existing
+          if (replacement.root == existing.root && replacement.quality == existing.quality) {
+            val backup = generate8Chords(anchorRoot, anchorQuality, style)
+            val alt = backup.firstOrNull { cand ->
+              cand.root != existing.root || cand.quality != existing.quality
+            }
+            if (alt != null) {
+              replacement = alt.copy(step = idx + 1)
+            }
+          }
+          // If step 0 is unlocked, allow its root/quality to also vary from previous step 0
+          if (idx == 0 && replacement.root == existing.root && replacement.quality == existing.quality) {
+            val randomStep = fresh.drop(1).firstOrNull {
+              it.root != existing.root || it.quality != existing.quality
+            }
+            if (randomStep != null) {
+              replacement = randomStep.copy(step = 1, roleTag = buildRoleTag(0, randomStep.quality))
+            }
+          }
+          replacement.copy(step = idx + 1)
+        }
+      }
+
+      val anyUnlockedChanged = currentChords.indices.any { idx ->
+        idx !in lockedIndices &&
+          (merged[idx].root != currentChords[idx].root || merged[idx].quality != currentChords[idx].quality)
+      }
+      if (anyUnlockedChanged || attempt == 5) {
+        return merged
+      }
+    }
+
+    return currentChords
+  }
+
+  fun replaceSingleChord(
+    currentChords: List<ProgressionChord>,
+    targetIndex: Int,
+    firstRoot: NoteName,
+    style: ProgressionStyle,
+  ): List<ProgressionChord> {
+    if (targetIndex !in currentChords.indices) return currentChords
+    val existing = currentChords[targetIndex]
+    val anchorRoot = if (targetIndex == 0) existing.root else currentChords.first().root
+    val anchorQuality = if (targetIndex == 0) existing.quality else currentChords.first().quality
+
+    repeat(10) {
+      val fresh = generate8Chords(
+        firstRoot = if (targetIndex == 0) firstRoot else anchorRoot,
+        firstQuality = anchorQuality,
+        style = style,
+      )
+      val candidatePool = if (targetIndex == 0) fresh.drop(1) else listOfNotNull(fresh.getOrNull(targetIndex)) + fresh
+      val chosen = candidatePool.firstOrNull { cand ->
+        cand.root != existing.root || cand.quality != existing.quality
+      }
+      if (chosen != null) {
+        val role = if (targetIndex == 0) {
+          buildRoleTag(0, chosen.quality)
+        } else {
+          chosen.roleTag
+        }
+        return currentChords.mapIndexed { idx, item ->
+          if (idx == targetIndex) chosen.copy(step = idx + 1, roleTag = role) else item
+        }
+      }
+    }
+
+    // Guaranteed fallback across all roots/qualities if random draws collided
+    val fallbackQuality = ChordQuality.entries.filter { it != existing.quality }.random()
+    val fallbackRoot = NoteName.entries.filter { it != existing.root }.random()
+    return currentChords.mapIndexed { idx, item ->
+      if (idx == targetIndex) {
+        val offset = ((fallbackRoot.pitchClass - anchorRoot.pitchClass) % 12 + 12) % 12
+        ProgressionChord(
+          step = idx + 1,
+          root = fallbackRoot,
+          quality = fallbackQuality,
+          roleTag = buildRoleTag(if (idx == 0) 0 else offset, fallbackQuality),
+        )
+      } else {
+        item
+      }
+    }
+  }
+
   private fun step(offset: Int, quality: ChordQuality): StepBlueprint {
     val norm = ((offset % 12) + 12) % 12
     return StepBlueprint(norm, quality, buildRoleTag(norm, quality))

@@ -53,6 +53,7 @@ data class ChordUiState(
   val progressionStartRoot: NoteName = NoteName.C,
   val progressionStartQuality: ChordQuality = ChordQuality.MAJOR,
   val progressionChords: List<ProgressionChord> = emptyList(),
+  val lockedProgressionSteps: Set<Int> = emptySet(),
   val isPlayingProgression: Boolean = false,
   val activeProgressionIndex: Int? = null,
   val progressionBpm: Int = ProgressionStyle.ROCK.defaultBpm,
@@ -193,6 +194,7 @@ class ChordViewModel : ViewModel() {
           firstQuality = state.progressionStartQuality,
           style = style,
         ),
+        lockedProgressionSteps = emptySet(),
         activeProgressionIndex = null,
       )
     }
@@ -208,6 +210,7 @@ class ChordViewModel : ViewModel() {
           firstQuality = state.progressionStartQuality,
           style = state.progressionStyle,
         ),
+        lockedProgressionSteps = emptySet(),
         activeProgressionIndex = null,
       )
     }
@@ -223,6 +226,7 @@ class ChordViewModel : ViewModel() {
           firstQuality = quality,
           style = state.progressionStyle,
         ),
+        lockedProgressionSteps = emptySet(),
         activeProgressionIndex = null,
       )
     }
@@ -239,21 +243,88 @@ class ChordViewModel : ViewModel() {
           firstQuality = state.selectedQuality,
           style = state.progressionStyle,
         ),
+        lockedProgressionSteps = emptySet(),
         activeProgressionIndex = null,
       )
     }
   }
 
+  fun toggleProgressionStepLock(index: Int) {
+    if (index !in 0..7) return
+    _uiState.update { state ->
+      val updatedLocks = if (index in state.lockedProgressionSteps) {
+        state.lockedProgressionSteps - index
+      } else {
+        state.lockedProgressionSteps + index
+      }
+      state.copy(lockedProgressionSteps = updatedLocks)
+    }
+  }
+
+  fun clearProgressionLocks() {
+    _uiState.update { it.copy(lockedProgressionSteps = emptySet()) }
+  }
+
+  fun swapSingleProgressionChord(index: Int) {
+    stopProgression()
+    val snapshot = _uiState.value
+    if (index !in snapshot.progressionChords.indices) return
+    val updatedChords = ProgressionEngine.replaceSingleChord(
+      currentChords = snapshot.progressionChords,
+      targetIndex = index,
+      firstRoot = snapshot.progressionStartRoot,
+      style = snapshot.progressionStyle,
+    )
+    val swapped = updatedChords.getOrNull(index) ?: return
+    val newVoicings = ChordEngine.getVoicings(swapped.root, swapped.quality)
+    _uiState.update { state ->
+      state.copy(
+        progressionChords = updatedChords,
+        progressionStartRoot = if (index == 0) swapped.root else state.progressionStartRoot,
+        progressionStartQuality = if (index == 0) swapped.quality else state.progressionStartQuality,
+        selectedRoot = swapped.root,
+        selectedQuality = swapped.quality,
+        voicings = newVoicings,
+        selectedVoicingIndex = 0,
+        activeProgressionIndex = index,
+      )
+    }
+    newVoicings.firstOrNull()?.let { playVoicing(it) }
+  }
+
   fun generateRandomProgression() {
     stopProgression()
     _uiState.update { state ->
-      state.copy(
-        progressionChords = ProgressionEngine.generate8Chords(
+      val locks = state.lockedProgressionSteps
+      val newChords = if (locks.isEmpty()) {
+        ProgressionEngine.generate8Chords(
           firstRoot = state.progressionStartRoot,
           firstQuality = state.progressionStartQuality,
           style = state.progressionStyle,
           previousChords = state.progressionChords,
-        ),
+        )
+      } else {
+        ProgressionEngine.regenerateUnlockedChords(
+          currentChords = state.progressionChords,
+          lockedIndices = locks,
+          firstRoot = state.progressionStartRoot,
+          firstQuality = state.progressionStartQuality,
+          style = state.progressionStyle,
+        )
+      }
+      val newFirst = newChords.firstOrNull()
+      state.copy(
+        progressionChords = newChords,
+        progressionStartRoot = if (locks.isNotEmpty() && 0 !in locks && newFirst != null) {
+          newFirst.root
+        } else {
+          state.progressionStartRoot
+        },
+        progressionStartQuality = if (locks.isNotEmpty() && 0 !in locks && newFirst != null) {
+          newFirst.quality
+        } else {
+          state.progressionStartQuality
+        },
         activeProgressionIndex = null,
       )
     }

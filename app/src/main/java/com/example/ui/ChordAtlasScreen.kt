@@ -196,6 +196,9 @@ fun ChordAtlasScreen(
                 onTogglePlayProgression = viewModel::togglePlayProgression,
                 onAdjustBpm = viewModel::adjustProgressionBpm,
                 onSelectProgressionChord = viewModel::selectProgressionChord,
+                onToggleProgressionStepLock = viewModel::toggleProgressionStepLock,
+                onSwapSingleProgressionChord = viewModel::swapSingleProgressionChord,
+                onClearProgressionLocks = viewModel::clearProgressionLocks,
               )
             } else {
               CustomFretboardBuilderCard(
@@ -280,6 +283,9 @@ fun ChordAtlasScreen(
                 onTogglePlayProgression = viewModel::togglePlayProgression,
                 onAdjustBpm = viewModel::adjustProgressionBpm,
                 onSelectProgressionChord = viewModel::selectProgressionChord,
+                onToggleProgressionStepLock = viewModel::toggleProgressionStepLock,
+                onSwapSingleProgressionChord = viewModel::swapSingleProgressionChord,
+                onClearProgressionLocks = viewModel::clearProgressionLocks,
               )
             } else {
               DetectedChordResultCard(
